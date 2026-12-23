@@ -66,9 +66,11 @@ ol{margin:0;padding-left:22px;display:grid;gap:6px}
 .hint{text-align:center;font-size:15px}
 @media(min-aspect-ratio:1/1){.play .grid{--c:var(--cw)!important}}
 /* photos */
-.lib{max-width:760px;margin:auto;padding:16px;display:grid;gap:14px}
-.lib .grid{--c:4;grid-auto-rows:auto;gap:8px}.lib .c{aspect-ratio:4/5;height:auto}
-@media(min-width:600px){.lib .grid{--c:6}}
+.setup .c:not(.sel) img{filter:grayscale(1);opacity:.45}.setup .c b{color:var(--ink)}.setup .sel b{color:#fff}.setup .sel::before{top:6px;bottom:auto}
+.cd{font:400 150px/1 'Titan One',sans-serif}
+.lib,.setup{max-width:760px;margin:auto;padding:16px;display:grid;gap:14px}
+:is(.lib,.setup) .grid{--c:4;grid-auto-rows:auto;gap:8px}:is(.lib,.setup) .c{aspect-ratio:4/5;height:auto}
+@media(min-width:600px){:is(.lib,.setup) .grid{--c:6}}
 .c i{position:absolute;top:6px;left:6px;right:6px;background:var(--y);font:800 13px/1.5 Nunito,sans-serif;border-radius:6px;text-align:center}
 progress{width:100%;height:14px;accent-color:var(--r)}
 .pick{position:relative;display:block;text-align:center;cursor:pointer}
@@ -7435,7 +7437,7 @@ return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2
 const TOONS=CAST.map(c=>({id:'t-'+c[0],name:c[0],thumb:draw(c),toon:1}));
 
 /* ---- données ---- */
-let photos=[],g=null,cfg={n:16,names:true,pl:['Joueur 1','Joueur 2'],score:[0,0],first:0,two:false,tok:''},stored=true,mode='off',busy=null,note='';
+let photos=[],g=null,cfg={n:16,names:true,pl:['Joueur 1','Joueur 2'],score:[0,0],first:0,two:false,tok:'',off:[]},stored=true,mode='off',busy=null,note='';
 const save=()=>{try{localStorage.qui=JSON.stringify({cfg,g})}catch{}};
 let dbp;const db=()=>dbp??=new Promise((ok,no)=>{const r=indexedDB.open('quiestce',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const store=async(m,...a)=>{try{const d=await db();return await new Promise((ok,no)=>{const t=d.transaction('p',m==='getAll'?'readonly':'readwrite'),q=t.objectStore('p')[m](...a);t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})}catch{stored=false;return null}};
@@ -7449,9 +7451,11 @@ const tile=(p,o={})=>`<button class="c${o.off?' off':''}${o.sel?' sel':''}" data
 const tidy=n=>String(n||'').normalize('NFC').trim().replace(/\s+/g,' '),key=n=>tidy(n).toLowerCase();
 const people=()=>{const m=new Map;for(const p of photos){const k=key(p.name);if(!k)continue;if(!m.has(k))m.set(k,{k,name:tidy(p.name),list:[]});m.get(k).list.push(p)}return[...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'fr'))};
 const proper=n=>people().find(x=>x.k===key(n))?.name||tidy(n);
+// cfg.off = personnes écartées ; une nouvelle personne participe donc d'office
+const chosen=()=>people().filter(w=>!cfg.off.includes(w.k));
 // une personne au plus une fois par grille, chacune avec la même chance, puis une de ses photos au hasard
 function pick(n){const used=new Set,out=[];
-  for(const w of shuffle(people()).slice(0,n)){used.add(w.k);out.push(w.list[Math.random()*w.list.length|0].id)}
+  for(const w of shuffle(chosen()).slice(0,n)){used.add(w.k);out.push(w.list[Math.random()*w.list.length|0].id)}
   for(const p of shuffle(TOONS))if(out.length<n&&!used.has(key(p.name)))out.push(p.id);
   for(const p of shuffle(TOONS))if(out.length<n&&!out.includes(p.id))out.push(p.id);
   return shuffle(out)}
@@ -7460,22 +7464,34 @@ function pick(n){const used=new Set,out=[];
 let deco;
 function home(){
   deco=pick(12);const d=[2,5,7,8];
-  const m=people().length,f=photos.filter(p=>key(p.name)).length,z=photos.length-f,miss=cfg.n-m;
+  const m=people().length,f=photos.filter(p=>key(p.name)).length,z=photos.length-f;
   app.innerHTML=`<div class="home"><h1>Qui est-ce ?</h1>
   <div class="case" aria-hidden="true" inert><div class="grid" style="--c:4">${deco.map((id,i)=>tile(find(id),{names:false,off:d.includes(i)})).join('')}</div></div>
   ${g&&!g.over||pend?'<button class="big" data-a="resume">Reprendre la partie</button>':''}
   <div class="seg" role="group" aria-label="Nombre de téléphones"><button data-two="0" aria-pressed="${!cfg.two}">Un téléphone</button><button data-two="1" aria-pressed="${cfg.two}">Deux téléphones</button></div>
-  <section class="pics"><div><b>${m?`${pl(m,'personne')}, ${pl(f,'photo')}`:z?'Donne un prénom à tes photos':'Ajoute tes photos'}</b><p>${z?`<b>${pl(z,'photo')} sans prénom, pas encore ${z>1?'utilisées':'utilisée'} dans le jeu.</b> `:''}${m?(miss>0?`Il en manque ${miss} pour remplir la grille : des personnages dessinés complètent.`:`${cfg.n} seront tirées au hasard à chaque partie, chacune une seule fois.`):'En attendant, tu peux jouer avec les personnages dessinés.'} ${cfg.two?'':'Tes photos restent sur ce téléphone.'}</p></div>
+  <section class="pics"><div><b>${m?`${pl(m,'personne')}, ${pl(f,'photo')}`:z?'Donne un prénom à tes photos':'Ajoute tes photos'}</b><p>${z?`<b>${pl(z,'photo')} sans prénom, pas encore ${z>1?'utilisées':'utilisée'} dans le jeu.</b> `:''}${m?'Tu choisis qui participe en lançant la partie.':'En attendant, tu peux jouer avec les personnages dessinés.'} ${cfg.two?'':'Tes photos restent sur ce téléphone.'}</p></div>
   <button class="alt" data-a="lib" style="background:var(--y)">${photos.length?'Gérer les photos':'Choisir des photos'}</button></section>
   <div class="row"><label class="f">Joueur rouge<input type="text" id="n0" maxlength="14" autocomplete="off" value="${esc(cfg.pl[0])}"></label><label class="f">Joueur bleu<input type="text" id="n1" maxlength="14" autocomplete="off" value="${esc(cfg.pl[1])}"></label></div>
   <div class="seg" role="group" aria-label="Nombre de visages">${[12,16,24].map(n=>`<button data-n="${n}" aria-pressed="${cfg.n===n}">${n} visages</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="names" ${cfg.names?'checked':''}>Afficher les prénoms</label>
   ${cfg.two?`<button class="big" data-a="host">Créer la partie</button><button class="big" data-a="join" style="background:var(--b)">Rejoindre la partie</button>
   <div class="pics"><p>Crée la partie sur le téléphone qui a les photos, puis scanne le QR code avec l'autre. Les portraits passent directement d'un téléphone à l'autre, sans être enregistrés en ligne.</p></div>`:'<button class="big" data-a="new">Nouvelle partie</button>'}
-  <details><summary>Règles du jeu</summary><ol><li>Chacun découvre son personnage secret, sans le montrer, et le retient.</li><li>À ton tour, pose à voix haute une question dont la réponse est oui ou non.</li><li>Rabats les visages éliminés, puis termine ton tour. Avec un seul téléphone, passe-le à l'autre joueur.</li><li>Tu penses avoir trouvé ? Choisis « Deviner ». Si tu te trompes, tu perds la partie.</li></ol></details><p class="net">Version 2</p></div>`;
+  <details><summary>Règles du jeu</summary><ol><li>Chacun découvre son personnage secret, sans le montrer, et le retient.</li><li>À ton tour, pose à voix haute une question dont la réponse est oui ou non.</li><li>Rabats les visages éliminés, puis termine ton tour. Avec un seul téléphone, passe-le à l'autre joueur.</li><li>Tu penses avoir trouvé ? Choisis « Deviner ». Si tu te trompes, tu perds la partie.</li></ol></details><p class="net">Version 3</p></div>`;
   for(const i of [0,1])$('#n'+i).oninput=e=>{cfg.pl[i]=e.target.value;save()};
   $('#names').onchange=e=>{cfg.names=e.target.checked;save()};
 }
+let goal='new';
+function setup(to){
+  if(to)goal=to;const l=people();if(!l.length)return goal==='host'?host():start();
+  app.innerHTML=`<div class="setup"><div class="row"><h2>Qui participe ?</h2><button class="alt" data-a="home" style="flex:none">Annuler</button></div>
+  <div class="seg" role="group" aria-label="Nombre de visages">${[12,16,24].map(n=>`<button data-n="${n}" aria-pressed="${cfg.n===n}">${n} visages</button>`).join('')}</div>
+  <div class="row"><button class="alt" data-a="all">Tout cocher</button><button class="alt" data-a="none">Tout décocher</button></div>
+  <div class="grid">${l.map(w=>{const on=!cfg.off.includes(w.k);return`<button class="c${on?' sel':''}" data-p="${esc(w.k)}" aria-pressed="${on}" aria-label="${esc(w.name)}"><span><img src="${w.list[0].thumb}" alt=""><b>${esc(w.name)}</b></span></button>`}).join('')}</div>
+  <div class="bar"><p id="who" role="status"></p><button class="big" data-a="go">${goal==='host'?'Créer la partie':'Commencer'}</button></div></div>`;
+  tally();
+}
+function tally(){const n=chosen().length,d=cfg.n-n;$('#who').textContent=(n?`${pl(n,'personne')} choisie${n>1?'s':''}. `:'Personne n\'est choisi. ')+(d>0?`${pl(d,'personnage')} dessiné${d>1?'s':''} ${d>1?'complètent':'complète'} la grille.`:d<0?`${cfg.n} seront tirées au hasard.`:'La grille est complète.')}
+function toggle(k,b){const i=cfg.off.indexOf(k);i<0?cfg.off.push(k):cfg.off.splice(i,1);b.classList.toggle('sel',i>=0);b.setAttribute('aria-pressed',i>=0);save();tally()}
 function start(){
   stop();
   const ids=pick(cfg.n),r=()=>ids[Math.random()*ids.length|0];
@@ -7489,8 +7505,9 @@ const duel=()=>g?.me!==undefined;
 const who=()=>duel()?g.me:g.step===0?g.first:g.step===1?1-g.first:g.turn;
 function game(){
   const p=who();
-  if(g.over){const w=g.win,sc=duel()?score2:cfg.score;app.innerHTML=`<div class="full mid p${w}"><h1>${esc(pname(w))} gagne !</h1><p>${g.good?'Bien deviné.':`${esc(pname(1-w))} s'est trompé de personne.`}</p><div class="duo">${[0,1].map(i=>`<div><p>${esc(pname(i))} avait</p>${card(find(g.sec[i]))}</div>`).join('')}</div><p>${esc(pname(0))} : ${pl(sc[0],'victoire')}<br>${esc(pname(1))} : ${pl(sc[1],'victoire')}</p>${duel()?`<p class="net" id="net" role="status">${esc(netText())}</p>`:''}${g.me===1?`<p>La partie suivante s'affichera ici dès que ${esc(pname(0))} la lancera.</p>`:`<button class="big" data-a="${duel()?'host':'new'}">Rejouer</button>`}<button class="txt" data-a="home">Retour à l'accueil</button></div>`;return}
+  if(g.over){const w=g.win,sc=duel()?score2:cfg.score;app.innerHTML=`<div class="full mid p${w}"><h1>${esc(pname(w))} gagne !</h1><p>${g.good?'Bien deviné.':`${esc(pname(1-w))} s'est trompé de personne.`}</p><div class="duo">${[0,1].map(i=>`<div><p>${esc(pname(i))} avait</p>${card(find(g.sec[i]))}</div>`).join('')}</div><p>${esc(pname(0))} : ${pl(sc[0],'victoire')}<br>${esc(pname(1))} : ${pl(sc[1],'victoire')}</p>${duel()?`<p class="net" id="net" role="status">${esc(netText())}</p>`:''}${g.me===1?`<p>La partie suivante s'affichera ici dès que ${esc(pname(0))} la lancera.</p>`:`<button class="big" data-a="again">Rejouer</button>${people().length?'<button class="txt" data-a="change">Changer les participants</button>':''}`}<button class="txt" data-a="home">Retour à l'accueil</button></div>`;return}
   if(g.lobby)return lobby();
+  if(g.step<0)return countdown();
   if(!g.open&&!duel()){app.innerHTML=`<div class="full mid p${p}"><h1>Passe le téléphone à ${esc(pname(p))}</h1><p>${g.step<2?'Tu vas découvrir ton personnage secret. Personne ne regarde ?':'À toi de poser une question.'}</p><button class="big" data-a="open">C'est moi, ${esc(pname(p))}</button><button class="txt" data-a="home">Pause</button></div>`;return}
   if(g.step<2){app.innerHTML=`<div class="full mid p${p}"><h2>Ton personnage secret</h2>${card(find(g.sec[p]))}<p>Retiens-le bien : c'est lui que ${esc(pname(1-p))} doit trouver.</p><button class="big" data-a="seen">C'est retenu</button></div>`;return}
   const c=g.ids.length===12?3:4,cw=g.ids.length===12?6:g.ids.length===16?8:8;
@@ -7505,6 +7522,13 @@ function tap(id,el){
   if(mode==='off'){i<0?d.push(id):d.splice(i,1);el.classList.toggle('off',i<0);el.setAttribute('aria-pressed',i<0);save();hint()}
   else if(mode==='zoom')ask('',card(p),[['ok','Fermer']]);
   else ask(`C'est ${esc(label(p))} ?`,card(p)+'<p>Une seule tentative : si tu te trompes, tu perds.</p>',[['no','Annuler'],['go','Je tente']],v=>{if(v!=='go')return;const t=who();g.good=g.sec[1-t]===id;finish(g.good?t:1-t);if(duel())tell()});
+}
+let tick=0;
+function countdown(){
+  clearInterval(tick);const run=g.gid,stopAt=Date.now()+5000;
+  app.innerHTML=`<div class="full mid p${g.me}"><h2>Écartez les téléphones</h2><p class="cd" id="cd" role="timer">5</p><p>${esc(pname(g.me))}, ton personnage secret va s'afficher ici. Cache ton écran.</p></div>`;
+  tick=setInterval(()=>{const e=$('#cd');if(!e||g?.gid!==run)return clearInterval(tick);const n=Math.ceil((stopAt-Date.now())/1000);if(n>0){if(e.textContent!==String(n))e.textContent=n;return}
+    clearInterval(tick);g.step=0;save();game()},100);
 }
 function finish(w){g.win=w;g.over=true;(duel()?score2:cfg.score)[w]++;save();game()}
 
@@ -7566,7 +7590,7 @@ function receive(){
   const d=pend;pend=null;if(!d)return;if(g?.me!==1||g.code!==code)score2=[0,0];waiting=false;
   if(dlg.open){dlg.onclose=null;dlg.close()}
   const cards=d.cards.map(c=>({id:c.id,name:String(c.name||'').slice(0,20),thumb:JPG.test(c.thumb)?c.thumb:''}));
-  g={me:1,code,gid:d.gid,cards,ids:cards.map(c=>c.id),sec:d.sec,pl:d.pl.map(x=>String(x).slice(0,20)),names:!!d.names,down:[[],[]],step:0,open:true,over:false};
+  g={me:1,code,gid:d.gid,cards,ids:cards.map(c=>c.id),sec:d.sec,pl:d.pl.map(x=>String(x).slice(0,20)),names:!!d.names,down:[[],[]],step:-1,open:true,over:false};
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   mode='off';save();game();scrollTo(0,0);
 }
@@ -7577,7 +7601,7 @@ const note2=t=>{waiting=false;home();ask('Partie à deux téléphones',`<p>${esc
 function host(){
   const re=g?.me===0&&role===0,c=re?code:rnd(6),guest=re?g.guest:'';if(!re)score2=[0,0];
   g=null;const ids=pick(cfg.n),r=()=>ids[Math.random()*ids.length|0];
-  g={me:0,code:c,guest,gid:rnd(12),ids,sec:[r(),r()],pl:[0,1].map(pname),names:cfg.names,down:[[],[]],step:0,open:true,over:false,lobby:!(re&&conn)};
+  g={me:0,code:c,guest,gid:rnd(12),ids,sec:[r(),r()],pl:[0,1].map(pname),names:cfg.names,down:[[],[]],step:-1,open:true,over:false,lobby:!(re&&conn)};
   mode='off';save();openLink(0,c);if(re)send(parcel());game();
 }
 function lobby(){
@@ -7631,7 +7655,7 @@ function assign(){
 function person(k){
   const w=people().find(x=>x.k===k);if(!w||busy||sel)return;let i;
   ask(esc(w.name),`<label class="f" style="width:100%">Prénom<input type="text" id="an" maxlength="20" autocomplete="off" value="${esc(w.name)}"></label>`,[['del','Retirer'],['ok','Enregistrer']],async v=>{
-    if(v==='ok'&&key(i.value)){const n=tidy(i.value);if(key(n)===k){for(const p of w.list){p.name=n;await store('put',p)}}else await rename(w.list,n);lib()}
+    if(v==='ok'&&key(i.value)){const n=tidy(i.value);if(key(n)===k){for(const p of w.list){p.name=n;await store('put',p)}}else {if(cfg.off.includes(k)&&!people().some(x=>x.k===key(n)))cfg.off.push(key(n));await rename(w.list,n)}cfg.off=cfg.off.filter(x=>people().some(w=>w.k===x));save();lib()}
     if(v==='del')ask(`Retirer ${esc(w.name)} ?`,`<p>${pl(w.list.length,'photo')} en moins dans le jeu. Ta photothèque ne change pas.</p>`,[['no','Annuler'],['go','Retirer']],async v=>{if(v!=='go')return;const x=new Set(w.list.map(p=>p.id));photos=photos.filter(p=>!x.has(p.id));if(g&&g.ids.some(id=>x.has(id))){g=null;save()}for(const id of x)await store('delete',id);note='';lib()})});
   i=$('#an');
 }
@@ -7699,20 +7723,21 @@ async function edit(id){
 /* ---- actions ---- */
 const act={
   home(){sel=null;if(g)g.open=false;save();home()},lib(){note='';lib()},select(){sel=new Set;note='';lib()},unselect(){sel=null;lib()},assign,
-  new(){if(busy)return;if(g&&!g.over)ask('Abandonner la partie en cours ?','',[['no','Annuler'],['go','Nouvelle partie']],v=>v==='go'&&start());else start()},
+  new(){if(busy)return;if(g&&!g.over)ask('Abandonner la partie en cours ?','',[['no','Annuler'],['go','Nouvelle partie']],v=>v==='go'&&setup('new'));else setup('new')},again(){duel()?host():start()},change(){setup(duel()?'host':'new')},go(){goal==='host'?host():start()},all(){cfg.off=[];save();setup()},none(){cfg.off=people().map(w=>w.k);save();setup()},
   resume(){if(pend)return receive();if(duel()){openLink(g.me,g.code);return game()}g.open=false;game()},leave(){if(g?.lobby){g=null;save()}stop();history.replaceState(null,'',location.pathname+location.search);home()},
-  host(){if(busy)return;if(g&&!g.over)ask('Abandonner la partie en cours ?','',[['no','Annuler'],['go','Nouvelle partie']],v=>{if(v==='go')host()});else host()},join:askJoin,open(){g.open=true;mode='off';game()},
+  host(){if(busy)return;if(g&&!g.over)ask('Abandonner la partie en cours ?','',[['no','Annuler'],['go','Nouvelle partie']],v=>{if(v==='go')setup('host')});else setup('host')},join:askJoin,open(){g.open=true;mode='off';game()},
   seen(){g.step=duel()?2:g.step+1;g.open=duel();save();game()},end(){g.turn=1-g.turn;g.open=false;save();game()},
   mine(){ask('Ton personnage secret',card(find(g.sec[who()])),[['ok','Cacher']])},
   wipe(){ask('Retirer tous les portraits ?','<p>Les photos de ta photothèque ne sont pas touchées.</p>',[['no','Annuler'],['go','Tout retirer']],async v=>{if(v!=='go')return;photos=[];g=null;note='';save();await store('clear');lib()})}
 };
 app.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-  if(d.a){act[d.a]();if(!['mine','select','unselect','assign','wipe'].includes(d.a))scrollTo(0,0)}
+  if(d.a){act[d.a]();if(!['mine','select','unselect','assign','wipe','all','none'].includes(d.a))scrollTo(0,0)}
   else if(d.w)person(d.w);
   else if(d.m){mode=d.m;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));hint()}
   else if(d.id){if($('.lib')){if(busy)return;if(!sel)return edit(d.id);sel.has(d.id)?sel.delete(d.id):sel.add(d.id);b.classList.toggle('sel',sel.has(d.id));b.setAttribute('aria-pressed',sel.has(d.id));count()}else if($('.play'))tap(d.id,b)}
   else if(d.two){cfg.two=d.two==='1';save();const y=scrollY;home();scrollTo(0,y)}
-  else if(d.n){cfg.n=+d.n;save();const y=scrollY;home();scrollTo(0,y)}
+  else if(d.p)toggle(d.p,b);
+  else if(d.n){cfg.n=+d.n;save();const y=scrollY;$('.setup')?setup():home();scrollTo(0,y)}
 };
 function boot2(){if(fromHash())return;if(duel())openLink(g.me,g.code);home()}
 async function boot(){
