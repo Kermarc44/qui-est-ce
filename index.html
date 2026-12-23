@@ -83,6 +83,13 @@ dialog .card{box-shadow:none;padding:0;background:none}
 input[type=range]{width:100%;height:44px;accent-color:var(--r);margin:0}
 .danger{color:#b3200b}
 .code{font:400 38px/1 'Titan One',sans-serif;letter-spacing:.08em}
+.who{background:var(--w);border-radius:18px;padding:12px;display:grid;gap:10px}.todo{background:#fff0b8}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px}.hd .alt{background:var(--y);flex:none;min-height:44px}
+h3{font:400 21px/1.2 "Titan One",Nunito,sans-serif;margin:0;overflow-wrap:anywhere}small{font:800 15px Nunito,sans-serif;opacity:.7}
+.nm{background:none;padding:0;text-align:left;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+.sel>span{background:var(--b);padding:6px}.sel::before{content:"✓";position:absolute;z-index:1;right:6px;bottom:6px;width:28px;height:28px;border-radius:50%;background:var(--b);color:#fff;font:800 18px/28px Nunito,sans-serif}
+.bar{position:sticky;bottom:10px;z-index:2;background:var(--w);border-radius:18px;padding:12px;display:grid;gap:8px;box-shadow:0 4px 18px #0005;text-align:center}.bar .big{padding:14px 10px;font-size:17px;flex:2}.bar .alt{background:#eadfc9}
+.chips{display:flex;gap:8px;overflow-x:auto;width:100%;padding:2px}.chip{flex:none;background:#eadfc9;border-radius:22px;padding:8px 15px;font-weight:800}
 .net{text-align:center;font-size:14px}.net:empty{display:none}
 </style></head><body>
 <main id="app"></main><dialog id="dlg" aria-label="Fenêtre du jeu"></dialog>
@@ -7436,10 +7443,16 @@ const find=id=>{const c=g?.cards?.find(p=>p.id===id);return photos.find(p=>p.id=
 const pname=i=>String((g?.pl||cfg.pl)[i]||'').trim()||'Joueur '+(i+1);
 const label=p=>p.name||'cette personne';
 
-const tile=(p,o={})=>`<button class="c${o.off?' off':''}" data-id="${esc(p.id)}" ${o.off!==undefined?`aria-pressed="${!!o.off}"`:''} aria-label="${esc(p.name||'Portrait sans prénom')}${o.off?', rabattu':''}" data-n="${o.names===false?'':esc(p.name)}"><span><img src="${p.thumb}" alt="">${o.names!==false&&p.name?`<b>${esc(p.name)}</b>`:''}</span>${o.flag?'<i>À cadrer</i>':''}</button>`;
+const tile=(p,o={})=>`<button class="c${o.off?' off':''}${o.sel?' sel':''}" data-id="${esc(p.id)}" ${o.off!==undefined||o.sel!==undefined?`aria-pressed="${!!(o.off||o.sel)}"`:''} aria-label="${esc(p.name||'Portrait sans prénom')}${o.off?', rabattu':''}" data-n="${o.names===false?'':esc(p.name)}"><span><img src="${p.thumb}" alt="">${o.names!==false&&p.name?`<b>${esc(p.name)}</b>`:''}</span>${o.flag?'<i>À cadrer</i>':''}</button>`;
 
+/* ---- personnes : toutes les photos qui portent le même prénom ---- */
+const tidy=n=>String(n||'').normalize('NFC').trim().replace(/\s+/g,' '),key=n=>tidy(n).toLowerCase();
+const people=()=>{const m=new Map;for(const p of photos){const k=key(p.name);if(!k)continue;if(!m.has(k))m.set(k,{k,name:tidy(p.name),list:[]});m.get(k).list.push(p)}return[...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'fr'))};
+const proper=n=>people().find(x=>x.k===key(n))?.name||tidy(n);
+// une personne au plus une fois par grille, chacune avec la même chance, puis une de ses photos au hasard
 function pick(n){const used=new Set,out=[];
-  for(const p of [...shuffle(photos),...shuffle(TOONS)]){const k=(p.name||'').trim().toLowerCase();if(k&&used.has(k))continue;if(k)used.add(k);out.push(p.id);if(out.length===n)break}
+  for(const w of shuffle(people()).slice(0,n)){used.add(w.k);out.push(w.list[Math.random()*w.list.length|0].id)}
+  for(const p of shuffle(TOONS))if(out.length<n&&!used.has(key(p.name)))out.push(p.id);
   for(const p of shuffle(TOONS))if(out.length<n&&!out.includes(p.id))out.push(p.id);
   return shuffle(out)}
 
@@ -7447,19 +7460,19 @@ function pick(n){const used=new Set,out=[];
 let deco;
 function home(){
   deco=pick(12);const d=[2,5,7,8];
-  const m=photos.length,miss=cfg.n-m;
+  const m=people().length,f=photos.filter(p=>key(p.name)).length,z=photos.length-f,miss=cfg.n-m;
   app.innerHTML=`<div class="home"><h1>Qui est-ce ?</h1>
   <div class="case" aria-hidden="true" inert><div class="grid" style="--c:4">${deco.map((id,i)=>tile(find(id),{names:false,off:d.includes(i)})).join('')}</div></div>
   ${g&&!g.over||pend?'<button class="big" data-a="resume">Reprendre la partie</button>':''}
   <div class="seg" role="group" aria-label="Nombre de téléphones"><button data-two="0" aria-pressed="${!cfg.two}">Un téléphone</button><button data-two="1" aria-pressed="${cfg.two}">Deux téléphones</button></div>
-  <section class="pics"><div><b>${m?pl(m,'portrait')+' dans ta sélection':'Ajoute tes photos'}</b><p>${m?(miss>0?`Il en manque ${miss} pour remplir la grille : des personnages dessinés complètent.`:`${cfg.n} seront tirés au hasard à chaque partie.`):'En attendant, tu peux jouer avec les personnages dessinés.'} ${cfg.two?'':'Tes photos restent sur ce téléphone.'}</p></div>
-  <button class="alt" data-a="lib" style="background:var(--y)">${m?'Gérer les photos':'Choisir des photos'}</button></section>
+  <section class="pics"><div><b>${m?`${pl(m,'personne')}, ${pl(f,'photo')}`:z?'Donne un prénom à tes photos':'Ajoute tes photos'}</b><p>${z?`<b>${pl(z,'photo')} sans prénom, pas encore ${z>1?'utilisées':'utilisée'} dans le jeu.</b> `:''}${m?(miss>0?`Il en manque ${miss} pour remplir la grille : des personnages dessinés complètent.`:`${cfg.n} seront tirées au hasard à chaque partie, chacune une seule fois.`):'En attendant, tu peux jouer avec les personnages dessinés.'} ${cfg.two?'':'Tes photos restent sur ce téléphone.'}</p></div>
+  <button class="alt" data-a="lib" style="background:var(--y)">${photos.length?'Gérer les photos':'Choisir des photos'}</button></section>
   <div class="row"><label class="f">Joueur rouge<input type="text" id="n0" maxlength="14" autocomplete="off" value="${esc(cfg.pl[0])}"></label><label class="f">Joueur bleu<input type="text" id="n1" maxlength="14" autocomplete="off" value="${esc(cfg.pl[1])}"></label></div>
   <div class="seg" role="group" aria-label="Nombre de visages">${[12,16,24].map(n=>`<button data-n="${n}" aria-pressed="${cfg.n===n}">${n} visages</button>`).join('')}</div>
   <label class="chk"><input type="checkbox" id="names" ${cfg.names?'checked':''}>Afficher les prénoms</label>
   ${cfg.two?`<button class="big" data-a="host">Créer la partie</button><button class="big" data-a="join" style="background:var(--b)">Rejoindre la partie</button>
   <div class="pics"><p>Crée la partie sur le téléphone qui a les photos, puis scanne le QR code avec l'autre. Les portraits passent directement d'un téléphone à l'autre, sans être enregistrés en ligne.</p></div>`:'<button class="big" data-a="new">Nouvelle partie</button>'}
-  <details><summary>Règles du jeu</summary><ol><li>Chacun découvre son personnage secret, sans le montrer, et le retient.</li><li>À ton tour, pose à voix haute une question dont la réponse est oui ou non.</li><li>Rabats les visages éliminés, puis termine ton tour. Avec un seul téléphone, passe-le à l'autre joueur.</li><li>Tu penses avoir trouvé ? Choisis « Deviner ». Si tu te trompes, tu perds la partie.</li></ol></details></div>`;
+  <details><summary>Règles du jeu</summary><ol><li>Chacun découvre son personnage secret, sans le montrer, et le retient.</li><li>À ton tour, pose à voix haute une question dont la réponse est oui ou non.</li><li>Rabats les visages éliminés, puis termine ton tour. Avec un seul téléphone, passe-le à l'autre joueur.</li><li>Tu penses avoir trouvé ? Choisis « Deviner ». Si tu te trompes, tu perds la partie.</li></ol></details><p class="net">Version 2</p></div>`;
   for(const i of [0,1])$('#n'+i).oninput=e=>{cfg.pl[i]=e.target.value;save()};
   $('#names').onchange=e=>{cfg.names=e.target.checked;save()};
 }
@@ -7590,15 +7603,37 @@ function ask(t,body,btns,cb){
 }
 
 /* ---- photos ---- */
+let sel=null;
+const chips=()=>{const l=people();return l.length?`<div class="chips" aria-label="Personnes déjà créées">${l.map(w=>`<button type="button" class="chip">${esc(w.name)}</button>`).join('')}</div>`:''};
+const wireChips=i=>dlg.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{i.value=b.textContent});
 function lib(){
+  const l=people(),un=photos.filter(p=>!key(p.name)),T=p=>tile(p,{flag:p.flag,names:false,sel:sel?sel.has(p.id):undefined});
   app.innerHTML=`<div class="lib"><div class="row"><h2>Tes photos</h2><button class="alt" data-a="home" style="flex:none">Terminé</button></div>
-  <p>Choisis-en autant que tu veux, si possible une par personne. Les visages sont recadrés automatiquement, et une photo de groupe donne un portrait par personne.</p>
-  ${busy?`<div role="status"><p id="bt"></p><progress id="bp"></progress></div>`:`<label class="big pick">Ajouter des photos<input type="file" id="file" accept="image/*" multiple></label>`}
+  <p>Mets plusieurs photos par personne si tu veux : à chaque partie, une personne sort au plus une fois, avec une de ses photos au hasard.</p>
+  ${busy?`<div role="status"><p id="bt"></p><progress id="bp"></progress></div>`:sel?'':`<label class="big pick">Ajouter des photos<input type="file" id="file" data-who="" accept="image/*" multiple></label>`}
   ${note?`<p role="status"><b>${esc(note)}</b></p>`:''}
   ${stored?'':'<p class="danger">Ce navigateur ne permet pas de garder les photos : il faudra les choisir de nouveau à la prochaine ouverture.</p>'}
-  ${photos.length?`<p>Touche un portrait pour ajouter un prénom, le recadrer ou le retirer. Deux photos avec le même prénom ne sortent jamais dans la même grille.</p><div class="grid">${photos.map(p=>tile(p,{flag:p.flag})).join('')}</div>${busy?'':'<button class="txt danger" data-a="wipe">Tout retirer</button>'}`:''}</div>`;
-  const f=$('#file');if(f)f.onchange=()=>{const l=[...f.files];if(l.length)add(l)};
-  prog();
+  ${un.length?`<section class="who todo"><div class="hd"><h3>Sans prénom <small>${un.length}</small></h3>${busy||sel?'':'<button class="alt" data-a="select">Sélectionner</button>'}</div><p>Ces photos ne sont pas utilisées dans le jeu. Touches-en une pour lui donner un prénom, ou sélectionne toutes celles d'une même personne.</p><div class="grid">${un.map(T).join('')}</div></section>`:''}
+  ${l.map(w=>`<section class="who"><div class="hd"><button class="nm" data-w="${esc(w.k)}" aria-label="Modifier ${esc(w.name)}"><h3>${esc(w.name)} <small>${w.list.length}</small></h3></button>${busy||sel?'':`<label class="alt pick">Ajouter<input type="file" data-who="${esc(w.name)}" accept="image/*" multiple aria-label="Ajouter des photos de ${esc(w.name)}"></label>`}</div><div class="grid">${w.list.map(T).join('')}</div></section>`).join('')}
+  ${l.length&&!busy&&!sel?'<p>Touche un prénom pour le modifier. Si deux personnes ont le même, distingue-les, par exemple « Paul D ».</p>':''}
+  ${photos.length&&!busy&&!sel?`<div class="row">${un.length?'':'<button class="txt" data-a="select">Sélectionner des photos</button>'}<button class="txt danger" data-a="wipe">Tout retirer</button></div>`:''}
+  ${sel?`<div class="bar"><p id="cnt" role="status"></p><div class="row"><button class="alt" data-a="unselect">Annuler</button><button class="big" data-a="assign">Donner un prénom</button></div></div>`:''}</div>`;
+  prog();count();
+}
+const count=()=>{const e=$('#cnt');if(e)e.textContent=sel.size?`${pl(sel.size,'photo')} choisie${sel.size>1?'s':''}`:'Touche toutes les photos d\'une même personne'};
+app.addEventListener('change',e=>{const t=e.target;if(t.type!=='file'||busy)return;const f=[...t.files];if(f.length)add(f,t.dataset.who)});
+async function rename(list,n){n=proper(n);for(const p of list){p.name=n;await store('put',p)}note=''}
+function assign(){
+  if(!sel?.size)return;let i;const list=photos.filter(p=>sel.has(p.id));
+  ask('Qui est-ce ?',`<label class="f" style="width:100%">Prénom<input type="text" id="an" maxlength="20" autocomplete="off"></label>${chips()}`,[['no','Annuler'],['ok','Enregistrer']],async v=>{if(v!=='ok'||!key(i.value))return;await rename(list,i.value);sel=photos.some(p=>!key(p.name))?new Set:null;lib()});
+  i=$('#an');wireChips(i);
+}
+function person(k){
+  const w=people().find(x=>x.k===k);if(!w||busy||sel)return;let i;
+  ask(esc(w.name),`<label class="f" style="width:100%">Prénom<input type="text" id="an" maxlength="20" autocomplete="off" value="${esc(w.name)}"></label>`,[['del','Retirer'],['ok','Enregistrer']],async v=>{
+    if(v==='ok'&&key(i.value)){const n=tidy(i.value);if(key(n)===k){for(const p of w.list){p.name=n;await store('put',p)}}else await rename(w.list,n);lib()}
+    if(v==='del')ask(`Retirer ${esc(w.name)} ?`,`<p>${pl(w.list.length,'photo')} en moins dans le jeu. Ta photothèque ne change pas.</p>`,[['no','Annuler'],['go','Retirer']],async v=>{if(v!=='go')return;const x=new Set(w.list.map(p=>p.id));photos=photos.filter(p=>!x.has(p.id));if(g&&g.ids.some(id=>x.has(id))){g=null;save()}for(const id of x)await store('delete',id);note='';lib()})});
+  i=$('#an');
 }
 const prog=()=>{if(busy&&$('#bt')){$('#bt').textContent=busy.t;if(busy.n){$('#bp').max=busy.n;$('#bp').value=busy.i}}};
 const script=(src)=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s)});
@@ -7615,7 +7650,8 @@ const cut=(im,x,y,w,h,W,H)=>{const c=canvas(W,H),k=c.getContext('2d');k.fillStyl
 // cadre 4:5 centré en cx,cy de hauteur h, toujours contenu dans l'image
 const fit=(c,W,H)=>{const h=Math.max(40,Math.min(c.h,H,W/.8)),w=h*.8;return{h,cx:Math.min(W-w/2,Math.max(w/2,c.cx)),cy:Math.min(H-h/2,Math.max(h/2,c.cy))}};
 const thumb=(im,c)=>cut(im,c.cx-c.h*.4,c.cy-c.h/2,c.h*.8,c.h,360,450).toDataURL('image/jpeg',.86);
-async function add(files){
+async function add(files,who=''){
+  let multi=0;
   let ko=0,flag=0,made=0,find=null;note='';busy={t:'Préparation du recadrage…',i:0,n:0};lib();
   try{find=await detector()}catch{}
   for(let i=0;i<files.length;i++){
@@ -7625,32 +7661,33 @@ async function add(files){
       const im=await image(u),W=im.naturalWidth,H=im.naturalHeight,k=Math.min(1,1024/Math.max(W,H));let bs=[];
       if(find)try{bs=(await find(cut(im,0,0,W,H,W*k,H*k))).map(d=>({x:d.box.x/k,y:d.box.y/k,w:d.box.width/k,h:d.box.height/k}))}catch{}
       const mx=Math.max(0,...bs.map(b=>b.w));bs=bs.filter(b=>b.w>=mx*.5).slice(0,8);
-      const none=!bs.length;if(none)bs=[null];
+      const none=!bs.length;if(none)bs=[null];const nom=bs.length===1?tidy(who):'';if(who&&!nom)multi++;
       for(const b of bs){
         // on garde un peu de marge autour du visage pour pouvoir recadrer ensuite
         const m=b?b.h*2.6:0,cx=b?b.x+b.w/2:0,cy=b?b.y+b.h/2:0;
         const x=b?Math.max(0,cx-m):0,y=b?Math.max(0,cy-m):0,w=b?Math.min(W,cx+m)-x:W,h=b?Math.min(H,cy+m)-y:H,s=Math.min(1,900/Math.max(w,h));
         const c=cut(im,x,y,w,h,w*s,h*s);
         const crop=fit(b?{cx:(cx-x)*s,cy:(cy-y-b.h*.04)*s,h:b.h*1.95*s}:{cx:c.width/2,cy:c.height*.42,h:1e9},c.width,c.height);
-        const p={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:'',src:c.toDataURL('image/jpeg',.85),crop,thumb:thumb(c,crop),flag:none};
+        const p={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:nom,src:c.toDataURL('image/jpeg',.85),crop,thumb:thumb(c,crop),flag:none};
         photos.push(p);made++;if(none)flag++;await store('put',p);
       }
     }catch{ko++}
     URL.revokeObjectURL(u);await new Promise(r=>setTimeout(r));
   }
   busy=null;
-  note=pl(made,'portrait')+(made>1?' ajoutés.':' ajouté.')+(flag?` ${flag} sans visage repéré, à cadrer toi-même ou à retirer.`:'')+(ko?` ${pl(ko,'photo')} illisible${ko>1?'s':''}.`:'');
+  note=pl(made,'portrait')+(made>1?' ajoutés.':' ajouté.')+(flag?` ${flag} sans visage repéré, à cadrer toi-même ou à retirer.`:'')+(multi?` Sur ${pl(multi,'photo')} de groupe, les visages sont à attribuer dans « Sans prénom ».`:'')+(ko?` ${pl(ko,'photo')} illisible${ko>1?'s':''}.`:'');
   if($('.lib'))lib();
 }
 async function edit(id){
   const p=photos.find(x=>x.id===id);if(!p)return;
   const im=await image(p.src),W=im.naturalWidth,H=im.naturalHeight,max=Math.min(H,W/.8);let c={...p.crop};
-  ask('Portrait',`<canvas id="crop" width="400" height="500" aria-label="Glisse pour déplacer le cadre"></canvas><label class="f" style="width:100%">Zoom<input type="range" id="zoom" min="0" max="100"></label><label class="f" style="width:100%;text-align:left">Prénom (facultatif)<input type="text" id="pn" maxlength="14" autocomplete="off" value="${esc(p.name)}"></label>`,[['del','Retirer'],['ok','Enregistrer']],async v=>{
+  ask('Portrait',`<canvas id="crop" width="400" height="500" aria-label="Glisse pour déplacer le cadre"></canvas><label class="f" style="width:100%">Zoom<input type="range" id="zoom" min="0" max="100"></label><label class="f" style="width:100%;text-align:left">Prénom<input type="text" id="pn" maxlength="20" autocomplete="off" value="${esc(p.name)}"></label>${chips()}`,[['del','Retirer'],['ok','Enregistrer']],async v=>{
     if(v==='del'){photos=photos.filter(x=>x!==p);if(g&&g.ids.includes(id)){g=null;save()}note='';await store('delete',id);lib()}
-    if(v==='ok'){p.name=nm.value.trim();if(JSON.stringify(c)!==JSON.stringify(p.crop)){p.crop=c;p.thumb=thumb(im,c)}p.flag=false;note='';await store('put',p);lib()}
+    if(v==='ok'){p.name=proper(nm.value);if(JSON.stringify(c)!==JSON.stringify(p.crop)){p.crop=c;p.thumb=thumb(im,c)}p.flag=false;note='';await store('put',p);lib()}
   });
   const cv=$('#crop'),z=$('#zoom'),nm=$('#pn'),k=cv.getContext('2d'),min=Math.min(max,Math.max(60,max*.12));
   const paint=()=>{c=fit(c,W,H);k.drawImage(im,c.cx-c.h*.4,c.cy-c.h/2,c.h*.8,c.h,0,0,400,500)};
+  wireChips(nm);
   z.value=max>min?100*Math.log(max/c.h)/Math.log(max/min):0;
   z.oninput=()=>{c.h=max*Math.pow(min/max,z.value/100);paint()};
   let last=null;cv.onpointerdown=e=>{last=[e.clientX,e.clientY];try{cv.setPointerCapture(e.pointerId)}catch{}};
@@ -7661,7 +7698,7 @@ async function edit(id){
 
 /* ---- actions ---- */
 const act={
-  home(){if(g)g.open=false;save();home()},lib(){note='';lib()},
+  home(){sel=null;if(g)g.open=false;save();home()},lib(){note='';lib()},select(){sel=new Set;note='';lib()},unselect(){sel=null;lib()},assign,
   new(){if(busy)return;if(g&&!g.over)ask('Abandonner la partie en cours ?','',[['no','Annuler'],['go','Nouvelle partie']],v=>v==='go'&&start());else start()},
   resume(){if(pend)return receive();if(duel()){openLink(g.me,g.code);return game()}g.open=false;game()},leave(){if(g?.lobby){g=null;save()}stop();history.replaceState(null,'',location.pathname+location.search);home()},
   host(){if(busy)return;if(g&&!g.over)ask('Abandonner la partie en cours ?','',[['no','Annuler'],['go','Nouvelle partie']],v=>{if(v==='go')host()});else host()},join:askJoin,open(){g.open=true;mode='off';game()},
@@ -7670,9 +7707,10 @@ const act={
   wipe(){ask('Retirer tous les portraits ?','<p>Les photos de ta photothèque ne sont pas touchées.</p>',[['no','Annuler'],['go','Tout retirer']],async v=>{if(v!=='go')return;photos=[];g=null;note='';save();await store('clear');lib()})}
 };
 app.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-  if(d.a){act[d.a]();if(d.a!=='mine')scrollTo(0,0)}
+  if(d.a){act[d.a]();if(!['mine','select','unselect','assign','wipe'].includes(d.a))scrollTo(0,0)}
+  else if(d.w)person(d.w);
   else if(d.m){mode=d.m;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));hint()}
-  else if(d.id){if($('.lib')){if(!busy)edit(d.id)}else if($('.play'))tap(d.id,b)}
+  else if(d.id){if($('.lib')){if(busy)return;if(!sel)return edit(d.id);sel.has(d.id)?sel.delete(d.id):sel.add(d.id);b.classList.toggle('sel',sel.has(d.id));b.setAttribute('aria-pressed',sel.has(d.id));count()}else if($('.play'))tap(d.id,b)}
   else if(d.two){cfg.two=d.two==='1';save();const y=scrollY;home();scrollTo(0,y)}
   else if(d.n){cfg.n=+d.n;save();const y=scrollY;home();scrollTo(0,y)}
 };
@@ -7683,6 +7721,7 @@ async function boot(){
   if(!cfg.tok){cfg.tok=rnd(12);save()}
   photos=await store('getAll')||[];photos.sort((a,b)=>a.id<b.id?-1:1);
   if(s.g){g=s.g;if(g.ids.every(find))g.open=false;else g=null}
+  try{navigator.storage?.persist?.()}catch{}
   boot2();
 }
 boot();
